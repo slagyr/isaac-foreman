@@ -1,6 +1,7 @@
 (ns isaac.foreman.cli
-  "isaac foreman — start, signal, status, and list machine instances."
+  "isaac foreman — start, signal, status, watch and list machine instances."
   (:require
+    [cheshire.core :as json]
     [clojure.edn :as edn]
     [clojure.string :as str]
     [clojure.walk :as walk]
@@ -10,17 +11,23 @@
     [isaac.foundation.cli.host :as host]
     [isaac.foundation.config.loader :as loader]
     [isaac.foundation.config.root :as root]
+    [isaac.foreman.bus :as bus]
     [isaac.foreman.core :as core]
+    [isaac.foreman.store :as store]
+    [isaac.foreman.stream :as stream]
     [isaac.foreman.test-runner :as test-runner]
     [isaac.foundation.fs :as fs]
-    [isaac.agent.tool.memory :as memory]))
+    [isaac.agent.tool.memory :as memory])
+  (:import (java.util.concurrent LinkedBlockingQueue)))
 
 (def option-spec
   [["-h" "--help" "Show help"]
    [nil  "--id ID" "Caller-supplied event id"]
    [nil  "--data EDN" "Event data as an EDN map"]
    [nil  "--set EDN" "Merge instance data as an EDN map"]
-   [nil  "--state STATE" "Filter list to instances currently in this state"]])
+   [nil  "--state STATE" "Filter list to instances currently in this state"]
+   [nil  "--json" "Print one JSON event per line"]
+   [nil  "--until STATES" "Exit when the watched instance reaches a listed state"]])
 
 (def ^:private help-text
   (str/join "\n"
@@ -34,6 +41,7 @@
              "  data   <machine> <id>   Read or set instance data"
              "  retry  <machine> <id>   Resubmit pending turn actions"
              "  status <machine> <id>   Show one instance (state, since, pending, history)"
+             "  watch <machine> [<id>]  Follow transitions live"
              "  list   <machine>        Survey a machine's instances"
              "  test   <file.feature>…  Run Gherkin machine tests (Foreman-provided steps)"
              ""
@@ -41,6 +49,8 @@
              "  --data EDN     Seed on start or supply signal event data"
              "  --set EDN      Merge instance data"
              "  --state STATE  Filter list to the given current state"
+             "  --json         Print watch events as JSON lines"
+             "  --until STATES Exit watch on a comma-separated set of states (requires id)"
              "  -h, --help     Show help"]))
 
 (defn- print-err! [msg]
@@ -122,6 +132,48 @@
     0
     (catch Exception e (fail e))))
 
+(defn- watch-line [event]
+  (let [{:keys [type instance state from to event reason]} event]
+    (if (= "state" type)
+      (str instance ": " state)
+      (str instance ": " from " -> " to " (" event ")"
+           (when reason (str " - " reason))))))
+
+(defn- run-watch [opts machine id json? until]
+  (try
+    (let [context (assoc (env opts) :machine machine :id id)
+          table   (core/machine-table (core/load-cfg context) machine)
+          _       (when-not table (throw (ex-info (str "unknown machine: " machine) {})))
+          _       (when (and id (nil? (store/get-instance context)))
+                    (throw (ex-info (str "unknown instance: " id) {})))
+          states  (set (map keywordize (str/split (or until "") #",")))
+          queue   (LinkedBlockingQueue.)
+          emit!   (fn [event]
+                    (println (if json? (json/generate-string event) (watch-line event)))
+                    (flush))
+          stop    (bus/subscribe!
+                    (fn [message]
+                      (when (and (= (:root context) (:root message))
+                                 (= machine (:machine message))
+                                 (or (nil? id) (= id (:instance message)))
+                                 (= :transition (get-in message [:record :type])))
+                        (.put queue (stream/event machine (:instance message) (:record message))))))]
+      (try
+        (let [snapshot (if id [(store/get-instance context)] (store/list-instances context))]
+          (doseq [inst snapshot]
+            (emit! {:type "state" :machine machine :instance (:id inst) :state (name (:state inst))}))
+          (if (and until (contains? states (:state (first snapshot))))
+            0
+            (loop []
+              (let [event (.take queue)]
+                (emit! event)
+                (if (and until (contains? states (keyword (:to event)))) 0 (recur))))))
+        (finally (stop))))
+    (catch InterruptedException _
+      (.interrupt (Thread/currentThread))
+      0)
+    (catch Exception e (fail e))))
+
 (defn- run-test [opts files]
   (try
     (test-runner/run-files! (env opts) files)
@@ -176,6 +228,12 @@
           (do (print-err! "Usage: isaac foreman status <machine> <id>") 1)
           (run-status opts machine id)))
 
+      (= "watch" sub)
+      (let [[machine id] arguments]
+        (if (or (str/blank? machine) (and (:until options) (str/blank? id)))
+          (do (print-err! "Usage: isaac foreman watch <machine> <id> --until <states>") 1)
+          (run-watch opts machine id (:json options) (:until options))))
+
       (= "list" sub)
       (let [[machine] arguments]
         (if (str/blank? machine)
@@ -208,5 +266,6 @@
    {:name "data" :summary "Read or merge instance data"}
    {:name "retry" :summary "Resubmit pending turn actions"}
    {:name "status" :summary "Show one instance (state, since, pending, history)"}
+   {:name "watch" :summary "Follow transitions live"}
    {:name "list" :summary "Survey a machine's instances"}
    {:name "test" :summary "Run Gherkin machine tests (Foreman-provided steps)"}])

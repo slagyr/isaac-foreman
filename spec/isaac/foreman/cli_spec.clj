@@ -41,6 +41,24 @@
       (should (str/includes? sig-out "beacon-7: dark -> lit (dusk)"))
       (should (re-find #"beacon-7\s+lit\s+since 2026-03-01T18:00" st-out))))
 
+  (it "watch exits immediately when the instance is already in the until set"
+    (let [opts {:fs @mem :root @root :now @now}]
+      (with-out-str (sut/run (assoc opts :_raw-args ["start" "lighthouse-watch" "beacon-7"])))
+      (let [out (with-out-str
+                  (should= 0 (sut/run (assoc opts :_raw-args
+                                              ["watch" "lighthouse-watch" "beacon-7" "--until" "dark,lit"]))))]
+        (should-contain "beacon-7: dark" out))))
+
+  (it "watch reports an unknown machine and instance"
+    (let [opts {:fs @mem :root @root}
+          err  (java.io.StringWriter.)]
+      (binding [*err* err]
+        (should= 1 (sut/run (assoc opts :_raw-args ["watch" "ghost"]))))
+      (should-contain "unknown machine: ghost" (str err))
+      (binding [*err* err]
+        (should= 1 (sut/run (assoc opts :_raw-args ["watch" "lighthouse-watch" "ghost"]))))
+      (should-contain "unknown instance: ghost" (str err))))
+
   (it "signal accepts EDN data and passes it to the machine"
     (let [received (atom nil)]
       (with-redefs [core/signal! (fn [opts] (reset! received opts))]

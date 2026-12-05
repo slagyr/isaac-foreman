@@ -30,7 +30,7 @@
                                                                        :git/sha "ab9f1c5711c7f85aefc67100bdaef1b80fe7a736"
                                                                        :deps/root "spec"}
                        io.github.slagyr/isaac-foundation-test-support {:git/url "https://github.com/slagyr/isaac-foundation.git"
-                                                                       :git/sha "ab9f1c5711c7f85aefc67100bdaef1b80fe7a736"
+                                                                       :git/sha "223c477d92518f2d1ef9de1b635cdcc58110813c"
                                                                        :deps/root "spec-support"}
                        io.github.slagyr/isaac-http                  {:git/url "https://github.com/slagyr/isaac-http.git"
                                                                        :git/sha "4fdd535bb7231fa18d7812c6f0d5b2d35fab740c"}
@@ -45,7 +45,7 @@
                                                                        :git/sha "ab9f1c5711c7f85aefc67100bdaef1b80fe7a736"
                                                                        :deps/root "spec"}
                        io.github.slagyr/isaac-foundation-test-support {:git/url "https://github.com/slagyr/isaac-foundation.git"
-                                                                       :git/sha "ab9f1c5711c7f85aefc67100bdaef1b80fe7a736"
+                                                                       :git/sha "223c477d92518f2d1ef9de1b635cdcc58110813c"
                                                                        :deps/root "spec-support"}
                        io.github.slagyr/isaac-http                  {:git/url "https://github.com/slagyr/isaac-http.git"
                                                                        :git/sha "4fdd535bb7231fa18d7812c6f0d5b2d35fab740c"}
@@ -67,7 +67,7 @@
                                                                            :git/sha "ab9f1c5711c7f85aefc67100bdaef1b80fe7a736"
                                                                            :deps/root "spec"}
                            io.github.slagyr/isaac-foundation-test-support {:git/url "https://github.com/slagyr/isaac-foundation.git"
-                                                                           :git/sha "ab9f1c5711c7f85aefc67100bdaef1b80fe7a736"
+                                                                           :git/sha "223c477d92518f2d1ef9de1b635cdcc58110813c"
                                                                            :deps/root "spec-support"}
                            io.github.slagyr/isaac-agent-spec              {:git/url "https://github.com/slagyr/isaac-agent.git"
                                                                            :git/sha "eae0cdfa5adbc3eeb4e23a96df7ec030620e2661"

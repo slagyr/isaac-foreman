@@ -18,7 +18,6 @@ Feature: Foreman — watch (isaac-2f6o)
                      {:start :lit  :event :dawn :end :dark}]}
       """
 
-  @wip
   Scenario: watch prints each instance's state, then each transition as it happens
     When isaac is run with "foreman start lighthouse-watch beacon-7"
     And isaac is run in the background with "foreman watch lighthouse-watch"
@@ -28,7 +27,6 @@ Feature: Foreman — watch (isaac-2f6o)
     When isaac is run with "foreman signal lighthouse-watch beacon-7 dawn"
     Then the stdout eventually contains "beacon-7: lit -> dark (dawn)"
 
-  @wip
   Scenario: an instance id narrows the watch to that instance
     When isaac is run with "foreman start lighthouse-watch beacon-7"
     And isaac is run with "foreman start lighthouse-watch beacon-9"
@@ -39,7 +37,6 @@ Feature: Foreman — watch (isaac-2f6o)
     Then the stdout eventually contains "beacon-9: dark -> lit (dusk)"
     And the stdout does not contain "beacon-7"
 
-  @wip
   Scenario: a stalled turn's transition shows its reason
     Given the isaac EDN file "config/crew/bartholomew.edn" exists with:
       | path  | value  |
@@ -67,7 +64,6 @@ Feature: Foreman — watch (isaac-2f6o)
     When isaac is run with "foreman signal lamp-tending beacon-7 dusk"
     Then the stdout eventually contains "beacon-7: tending -> stranded (spilled) - the oil is gone"
 
-  @wip
   Scenario: --until exits once the instance reaches a listed state
     When isaac is run with "foreman start lighthouse-watch beacon-7"
     And isaac is run in the background with "foreman watch lighthouse-watch beacon-7 --until lit"
@@ -76,20 +72,17 @@ Feature: Foreman — watch (isaac-2f6o)
     Then the background run exits with 0
     And the stdout contains "beacon-7: dark -> lit (dusk)"
 
-  @wip
   Scenario: --until exits at once when the instance is already in a listed state
     When isaac is run with "foreman start lighthouse-watch beacon-7"
     And isaac is run with "foreman watch lighthouse-watch beacon-7 --until dark,lit"
     Then the stdout contains "beacon-7: dark"
     And the exit code is 0
 
-  @wip
   Scenario: --until needs an instance id
     When isaac is run with "foreman watch lighthouse-watch --until lit"
     Then the stderr contains "Usage: isaac foreman watch <machine> <id> --until"
     And the exit code is 1
 
-  @wip
   Scenario: --json prints the stream's event shapes, one per line
     When isaac is run with "foreman start lighthouse-watch beacon-7"
     And isaac is run in the background with "foreman watch lighthouse-watch beacon-7 --json --until lit"
@@ -101,7 +94,6 @@ Feature: Foreman — watch (isaac-2f6o)
       | (?m)^(?=.*"type":"state")(?=.*"instance":"beacon-7")(?=.*"state":"dark")\{.*\}$                  |
       | (?m)^(?=.*"type":"transition")(?=.*"id":"tide-42")(?=.*"from":"dark")(?=.*"to":"lit")\{.*\}$     |
 
-  @wip
   Scenario: an unknown machine or instance is refused
     When isaac is run with "foreman watch no-such-machine"
     Then the stderr contains "unknown machine: no-such-machine"
@@ -110,7 +102,6 @@ Feature: Foreman — watch (isaac-2f6o)
     Then the stderr contains "unknown instance: ghost-9"
     And the exit code is 1
 
-  @wip
   Scenario: foreman help lists watch
     When isaac is run with "foreman --help"
     Then the stdout contains "watch"

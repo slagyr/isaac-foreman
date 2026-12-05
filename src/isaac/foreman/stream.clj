@@ -20,7 +20,7 @@
     (if-let [inst (store/get-instance (assoc opts :id instance))] [inst] [])
     (store/list-instances opts)))
 
-(defn- event [machine instance rec]
+(defn event [machine instance rec]
   (cond-> {:type "transition" :machine machine :instance instance
            :id (:id rec) :event (some-> (:event rec) name)
            :from (some-> (:from rec) name) :to (some-> (:to rec) name)

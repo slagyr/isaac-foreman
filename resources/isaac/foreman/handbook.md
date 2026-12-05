@@ -215,6 +215,33 @@ through, and (when known) the signaling crew and session. `isaac remote <name> -
 list <machine>` surveys every instance of a machine, `--state <s>` narrows
 it to one state.
 
+## Watching
+
+After dispatching work, follow one instance until it reaches a terminal state:
+
+```sh
+isaac remote <name> -- foreman watch <machine> <id> --until landed,stalled,abandoned
+```
+
+`isaac foreman watch <machine> [<id>]` runs on the server and uses the same
+CLI authentication as other Foreman commands. It first prints the current
+state of each live instance (`<id>: <state>`), then prints transitions as they
+happen (`<id>: <from> -> <to> (<event>)`). A transition with a reason appends
+` - <reason>`; a stalled turn's reason appears on its transition. An optional
+instance id filters the watch. Without `--until`, the command remains open
+until disconnected; `--until` requires an id and exits successfully if the
+instance is already in, or reaches, any comma-separated target state.
+`--json` emits one JSON event per line instead of text.
+
+Non-Isaac clients can use `GET /foreman/stream?machine=<machine>&instance=<id>`
+(`instance` is optional). This SSE endpoint requires a token with the
+`foreman/read` scope, **not** merely CLI authentication. It sends an initial
+`state` event (`type`, `machine`, `instance`, `state`) for each matching
+instance and then `transition` events (`type`, `machine`, `instance`, `id`,
+`event`, `from`, `to`, `at`, and optional `reason`). The stream sends a
+heartbeat comment every 15 seconds. The `reason` on a stalled transition is
+the turn's outcome; heartbeat comments are not events.
+
 ### Troubleshooting
 
 - **A signal is refused with "no transition for `<event>` from

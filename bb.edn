@@ -19,7 +19,7 @@
                                                 :git/sha "ab9f1c5711c7f85aefc67100bdaef1b80fe7a736"
                                                 :deps/root "spec"}
         io.github.slagyr/isaac-foundation-test-support {:git/url "https://github.com/slagyr/isaac-foundation.git"
-                                                        :git/sha "ab9f1c5711c7f85aefc67100bdaef1b80fe7a736"
+                                                        :git/sha "223c477d92518f2d1ef9de1b635cdcc58110813c"
                                                         :deps/root "spec-support"}
         marigold.bridge/marigold.bridge {:git/url "https://github.com/slagyr/isaac-foundation.git"
                                          :git/sha "ab9f1c5711c7f85aefc67100bdaef1b80fe7a736"
