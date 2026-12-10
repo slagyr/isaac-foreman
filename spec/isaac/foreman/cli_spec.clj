@@ -113,18 +113,24 @@
       (should= ["beacon-7: dark" "beacon-7: dark -> lit (dusk)"] (str/split-lines out))))
 
   (it "start --watch prints the event once and keeps following later events"
-    (let [opts {:fs @mem :root @root :now @now}
-          out (with-out-str
-                (with-redefs [core/signal! (let [original core/signal!]
-                                             (fn [args]
-                                               (let [result (original args)]
-                                                 (when (= :dusk (:event args))
-                                                   (future (original (assoc args :event :dawn :event-id "dawn-1"))))
-                                                 result)))]
-                  (should= 0 (sut/run (assoc opts :_raw-args
-                                             ["start" "lighthouse-watch" "beacon-7" "--event" "dusk" "--watch" "--until" "dark"])))))]
+    (let [opts     {:fs @mem :root @root :now @now}
+          followup (atom nil)
+          out      (with-out-str
+                     (with-redefs [core/signal! (let [original core/signal!]
+                                                  (fn [args]
+                                                    (let [result (original args)]
+                                                      (when (= :dusk (:event args))
+                                                        (reset! followup
+                                                                (future
+                                                                  (binding [*out* (java.io.StringWriter.)]
+                                                                    (original (assoc args :event :dawn :event-id "dawn-1"))))))
+                                                      result)))]
+                       (should= 0 (sut/run (assoc opts :_raw-args
+                                                  ["start" "lighthouse-watch" "beacon-7" "--event" "dusk" "--watch" "--until" "dark"])))))]
       (should= ["beacon-7: dark" "beacon-7: dark -> lit (dusk)" "beacon-7: lit -> dark (dawn)"]
-               (str/split-lines out))))
+               (str/split-lines out))
+      (should (some? @followup))
+      (should (map? (deref @followup 1000 nil)))))
 
   (it "signal --watch emits JSON state and one transition per event"
     (let [opts {:fs @mem :root @root :now @now}]
