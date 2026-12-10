@@ -26,6 +26,8 @@
    [nil  "--data EDN" "Event data as an EDN map"]
    [nil  "--set EDN" "Merge instance data as an EDN map"]
    [nil  "--state STATE" "Filter list to instances currently in this state"]
+   [nil  "--event EVENT" "Fire an event immediately after start"]
+   [nil  "--watch" "Follow the instance after start or signal"]
    [nil  "--json" "Print one JSON event per line"]
    [nil  "--until STATES" "Exit when the watched instance reaches a listed state"]])
 
@@ -36,7 +38,7 @@
              "Drive and inspect machine instances."
              ""
              "Subcommands:"
-             "  start  <machine> <id>   Birth an instance at the machine's :initial state"
+             "  start  <machine> <id>   Birth an instance; --event fires immediately"
              "  signal <machine> <id> <event>   Fire an event at an instance"
              "  data   <machine> <id>   Read or set instance data"
              "  retry  <machine> <id>   Resubmit pending turn actions"
@@ -47,6 +49,8 @@
              ""
              "Options:"
              "  --data EDN     Seed on start or supply signal event data"
+             "  --event EVENT  Fire an event after start (use --id for its caller id)"
+             "  --watch        Follow transitions after start or signal"
              "  --set EDN      Merge instance data"
              "  --state STATE  Filter list to the given current state"
              "  --json         Print watch events as JSON lines"
@@ -90,21 +94,72 @@
                  (let [{:keys [root fs]} (env opts)]
                    (runtime/install! {:config (loader/load-config! root fs "foreman")})))}))
 
-(defn- run-start [opts machine id data]
+(declare watch-line)
+
+(defn- emit! [json? event]
+  (println (if json? (json/generate-string event) (watch-line event)))
+  (flush))
+
+(defn- watch-context [opts machine id]
+  (let [context (assoc (env opts) :machine machine :id id)
+        table (core/machine-table (core/load-cfg context) machine)]
+    (when-not table (throw (ex-info (str "unknown machine: " machine) {})))
+    context))
+
+(defn- subscribe-transitions! [context queue]
+  (bus/subscribe!
+    (fn [message]
+      (when (and (= (:root context) (:root message))
+                 (= (:machine context) (:machine message))
+                 (= (:id context) (:instance message))
+                 (= :transition (get-in message [:record :type])))
+        (.put queue (stream/event (:machine context) (:instance message) (:record message)))))))
+
+(defn- follow! [queue until json?]
+  (let [states (set (map keywordize (str/split (or until "") #",")))]
+    (loop []
+      (let [event (.take queue)]
+        (emit! json? event)
+        (if (and until (contains? states (keyword (:to event)))) 0 (recur))))))
+
+(defn- run-action [opts machine id event event-id data watch? until json? start?]
   (try
-    (ensure-runtime! opts)
-    (core/start! (assoc (env opts) :machine machine :id id :data (parse-map "--data" data)))
-    0
+    (let [parsed  (parse-map "--data" data)
+          _       (ensure-runtime! opts)
+          context (if (or start? watch? until) (watch-context opts machine id)
+                      (assoc (env opts) :machine machine :id id))
+          queue   (when (or watch? until) (LinkedBlockingQueue.))
+          prior   (when (and (not start?) queue) (store/get-instance context))
+          _       (when (and (not start?) queue (nil? prior))
+                    (throw (ex-info (str "unknown instance: " id) {})))
+          stop    (when queue (subscribe-transitions! context queue))
+          signal  #(core/signal! (assoc context :event (keywordize event)
+                                         :event-id event-id :data (when-not start? parsed) :source :cli))]
+      (try
+        (let [birth (when start?
+                      (if json?
+                        (binding [*out* (java.io.StringWriter.)] (core/start! (assoc context :data parsed)))
+                        (core/start! (assoc context :data parsed))))
+              initial (or birth prior)]
+          (if queue
+            (do
+              (when event (binding [*out* (java.io.StringWriter.)] (signal)))
+              (when (or json? (not start?))
+                (emit! json? {:type "state" :machine machine :instance id :state (name (:state initial))}))
+              (cond
+                (and until (nil? event) (contains? (set (map keywordize (str/split until #","))) (:state initial))) 0
+                :else (follow! queue until json?)))
+            (do (when event (signal)) 0)))
+        (finally (when stop (stop)))))
+    (catch InterruptedException _
+      (.interrupt (Thread/currentThread)) 0)
     (catch Exception e (fail e))))
 
-(defn- run-signal [opts machine id event event-id data]
-  (try
-    (let [parsed (parse-map "--data" data)]
-      (ensure-runtime! opts)
-      (core/signal! (assoc (env opts) :machine machine :id id :event (keywordize event)
-                           :event-id event-id :data parsed :source :cli)))
-    0
-    (catch Exception e (fail e))))
+(defn- run-start [opts machine id data event event-id watch? until json?]
+  (run-action opts machine id event event-id data watch? until json? true))
+
+(defn- run-signal [opts machine id event event-id data watch? until json?]
+  (run-action opts machine id event event-id data watch? until json? false))
 
 (defn- run-data [opts machine id changes]
   (try
@@ -202,13 +257,13 @@
       (let [[machine id] arguments]
         (if (or (str/blank? machine) (str/blank? id))
           (do (print-err! "Usage: isaac foreman start <machine> <id>") 1)
-          (run-start opts machine id (:data options))))
+          (run-start opts machine id (:data options) (:event options) (:id options) (:watch options) (:until options) (:json options))))
 
       (= "signal" sub)
       (let [[machine id event] arguments]
         (if (or (str/blank? machine) (str/blank? id) (str/blank? event))
           (do (print-err! "Usage: isaac foreman signal <machine> <id> <event>") 1)
-          (run-signal opts machine id event (:id options) (:data options))))
+          (run-signal opts machine id event (:id options) (:data options) (:watch options) (:until options) (:json options))))
 
       (= "data" sub)
       (let [[machine id] arguments]

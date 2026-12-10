@@ -217,7 +217,18 @@ it to one state.
 
 ## Watching
 
-After dispatching work, follow one instance until it reaches a terminal state:
+Birth, dispatch, and follow one instance in a single remote command:
+
+```sh
+isaac remote <name> -- foreman start <machine> <id> --event <event> --until landed,stalled,abandoned
+```
+
+`start --event` accepts `--data` to seed the instance and `--id` as the caller-supplied event id.
+`--watch` on `start` or `signal` follows the same instance after acting; `--until` implies
+watching and exits when a listed state is reached. Failed births or events exit 1 without
+watching; a refused event leaves a newly born instance in its initial state.
+
+To follow an instance that has already been dispatched:
 
 ```sh
 isaac remote <name> -- foreman watch <machine> <id> --until landed,stalled,abandoned

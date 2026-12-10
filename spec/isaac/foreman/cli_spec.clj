@@ -98,4 +98,64 @@
         (should (str/includes? out "beacon-9"))
         (should-not (str/includes? out "beacon-7")))))
 
+  (it "starts and signals without watching, printing birth and transition once"
+    (let [opts {:fs @mem :root @root :now @now}
+          out  (with-out-str
+                 (should= 0 (sut/run (assoc opts :_raw-args
+                                            ["start" "lighthouse-watch" "beacon-7" "--event" "dusk" "--id" "tide-1"]))))]
+      (should= ["beacon-7: dark" "lamp lit" "beacon-7: dark -> lit (dusk)"] (str/split-lines out))
+      (should= :lit (:state (isaac.foreman.store/get-instance (assoc opts :machine "lighthouse-watch" :id "beacon-7"))))))
+
+  (it "start --until exits when the event already reached the requested state"
+    (let [out (with-out-str
+                (should= 0 (sut/run {:fs @mem :root @root :now @now :_raw-args
+                                     ["start" "lighthouse-watch" "beacon-7" "--event" "dusk" "--until" "lit"]})))]
+      (should= ["beacon-7: dark" "beacon-7: dark -> lit (dusk)"] (str/split-lines out))))
+
+  (it "start --watch prints the event once and keeps following later events"
+    (let [opts {:fs @mem :root @root :now @now}
+          out (with-out-str
+                (with-redefs [core/signal! (let [original core/signal!]
+                                             (fn [args]
+                                               (let [result (original args)]
+                                                 (when (= :dusk (:event args))
+                                                   (future (original (assoc args :event :dawn :event-id "dawn-1"))))
+                                                 result)))]
+                  (should= 0 (sut/run (assoc opts :_raw-args
+                                             ["start" "lighthouse-watch" "beacon-7" "--event" "dusk" "--watch" "--until" "dark"])))))]
+      (should= ["beacon-7: dark" "beacon-7: dark -> lit (dusk)" "beacon-7: lit -> dark (dawn)"]
+               (str/split-lines out))))
+
+  (it "signal --watch emits JSON state and one transition per event"
+    (let [opts {:fs @mem :root @root :now @now}]
+      (with-out-str (sut/run (assoc opts :_raw-args ["start" "lighthouse-watch" "beacon-7"])))
+      (let [out (with-out-str
+                  (should= 0 (sut/run (assoc opts :_raw-args
+                                             ["signal" "lighthouse-watch" "beacon-7" "dusk" "--json" "--watch" "--until" "lit"]))))]
+        (should= ["state" "transition"] (mapv #(get (cheshire.core/parse-string %) "type") (str/split-lines out))))))
+
+  (it "refused event with --watch returns failure without following and leaves the birth state"
+    (let [opts {:fs @mem :root @root :now @now} err (java.io.StringWriter.)
+          out (with-out-str
+                (binding [*err* err]
+                  (should= 1 (sut/run (assoc opts :_raw-args
+                                             ["start" "lighthouse-watch" "beacon-7" "--event" "earthquake" "--watch"])))))]
+      (should-contain "no transition for earthquake from dark" (str err))
+      (should= "beacon-7: dark\n" out)
+      (should= :dark (:state (isaac.foreman.store/get-instance (assoc opts :machine "lighthouse-watch" :id "beacon-7"))))))
+
+  (it "start --event --json --until emits one JSON birth and one JSON transition"
+    (let [out (with-out-str
+                (should= 0 (sut/run {:fs @mem :root @root :now @now :_raw-args
+                                     ["start" "lighthouse-watch" "beacon-7" "--event" "dusk" "--json" "--until" "lit"]})))]
+      (should= ["state" "transition"] (mapv #(get (cheshire.core/parse-string %) "type")
+                                                (str/split-lines out)))))
+
+  (it "signal --until already satisfied after the event exits without waiting"
+    (let [opts {:fs @mem :root @root :now @now}]
+      (with-out-str (sut/run (assoc opts :_raw-args ["start" "lighthouse-watch" "beacon-7"])))
+      (let [out (with-out-str (should= 0 (sut/run (assoc opts :_raw-args
+                                                          ["signal" "lighthouse-watch" "beacon-7" "dusk" "--until" "lit"]))))]
+        (should= ["beacon-7: dark" "beacon-7: dark -> lit (dusk)"] (str/split-lines out)))))
+
   )
