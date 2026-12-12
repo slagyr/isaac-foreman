@@ -25,7 +25,8 @@
            :id (:id rec) :event (some-> (:event rec) name)
            :from (some-> (:from rec) name) :to (some-> (:to rec) name)
            :at (:at rec)}
-    (get-in rec [:data :reason]) (assoc :reason (get-in rec [:data :reason]))))
+    (or (:reason rec) (get-in rec [:data :reason]))
+    (assoc :reason (or (:reason rec) (get-in rec [:data :reason])))))
 
 (defn- send! [channel text]
   (when (false? (httpkit/send! channel text false))

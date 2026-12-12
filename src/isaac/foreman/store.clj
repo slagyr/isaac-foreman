@@ -102,6 +102,21 @@
     (write-edn! fs edn-path updated)
     (with-id (:id opts) updated)))
 
+(defn force-state!
+  "Replace only the state and since timestamp; retain data and pending actions.
+   Publish after the new state and the audit record have both been persisted."
+  [{:keys [fs state now reason] :as opts}]
+  (let [path (instance-edn-path opts)
+        rec (or (read-edn fs path)
+                (throw (ex-info (str "unknown instance: " (name (:id opts))) {:id (:id opts)})))
+        updated (assoc rec :state state :since now)
+        event (cond-> {:type :transition :event :forced :forced true
+                       :from (:state rec) :to state :at now}
+                reason (assoc :reason reason))]
+    (write-edn! fs path updated)
+    (append-event! opts event)
+    (with-id (:id opts) updated)))
+
 (defn record-unhandled!
   [{:keys [fs state event now event-id source data crew session request-id] :as opts}]
   (let [edn-path (instance-edn-path opts)

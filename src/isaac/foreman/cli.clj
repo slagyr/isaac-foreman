@@ -25,6 +25,7 @@
    [nil  "--id ID" "Caller-supplied event id"]
    [nil  "--data EDN" "Event data as an EDN map"]
    [nil  "--set EDN" "Merge instance data as an EDN map"]
+   [nil  "--reason TEXT" "Explain a forced state correction"]
    [nil  "--state STATE" "Filter list to instances currently in this state"]
    [nil  "--event EVENT" "Fire an event immediately after start"]
    [nil  "--watch" "Follow the instance after start or signal"]
@@ -40,6 +41,7 @@
              "Subcommands:"
              "  start  <machine> <id>   Birth an instance; --event fires immediately"
              "  signal <machine> <id> <event>   Fire an event at an instance"
+             "  force  <machine> <id> <state>  Set an instance's state when the record is wrong"
              "  data   <machine> <id>   Read or set instance data"
              "  retry  <machine> <id>   Resubmit pending turn actions"
              "  status <machine> <id>   Show one instance (state, since, pending, history)"
@@ -53,6 +55,7 @@
              "  --watch        Follow transitions after start or signal"
              "  --set EDN      Merge instance data"
              "  --state STATE  Filter list to the given current state"
+             "  --reason TEXT  Explain a forced state correction"
              "  --json         Print watch events as JSON lines"
              "  --until STATES Exit watch on a comma-separated set of states (requires id)"
              "  -h, --help     Show help"]))
@@ -161,6 +164,13 @@
 (defn- run-signal [opts machine id event event-id data watch? until json?]
   (run-action opts machine id event event-id data watch? until json? false))
 
+(defn- run-force [opts machine id state reason]
+  (try
+    (core/force! (assoc (env opts) :machine machine :id id
+                                  :state (keywordize state) :reason reason))
+    0
+    (catch Exception e (fail e))))
+
 (defn- run-data [opts machine id changes]
   (try
     (println (pr-str (core/data! (assoc (env opts) :machine machine :id id
@@ -265,6 +275,12 @@
           (do (print-err! "Usage: isaac foreman signal <machine> <id> <event>") 1)
           (run-signal opts machine id event (:id options) (:data options) (:watch options) (:until options) (:json options))))
 
+      (= "force" sub)
+      (let [[machine id state] arguments]
+        (if (or (str/blank? machine) (str/blank? id) (str/blank? state))
+          (do (print-err! "Usage: isaac foreman force <machine> <id> <state>") 1)
+          (run-force opts machine id state (:reason options))))
+
       (= "data" sub)
       (let [[machine id] arguments]
         (if (or (str/blank? machine) (str/blank? id))
@@ -318,6 +334,7 @@
 (defmethod cli-api/subcommands :foreman [_id]
   [{:name "start" :summary "Birth an instance at the machine's :initial state"}
    {:name "signal" :summary "Fire an event at an instance"}
+   {:name "force" :summary "Set an instance's state when the record is wrong"}
    {:name "data" :summary "Read or merge instance data"}
    {:name "retry" :summary "Resubmit pending turn actions"}
    {:name "status" :summary "Show one instance (state, since, pending, history)"}

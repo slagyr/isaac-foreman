@@ -215,6 +215,15 @@ through, and (when known) the signaling crew and session. `isaac remote <name> -
 list <machine>` surveys every instance of a machine, `--state <s>` narrows
 it to one state.
 
+### Correcting a wrong state
+
+Use `isaac remote <name> -- foreman force <machine> <id> <state> [--reason <text>]`
+only when the instance's recorded state is wrong. Force bypasses transitions and
+runs **no actions**; it records the change as `forced` in history and publishes
+it to watchers. The target must be a state of the machine. Pending actions and
+running turns are not cancelled; a later event is judged from the corrected
+state. To move work along normally, **signal** the instance instead.
+
 ## Watching
 
 Birth, dispatch, and follow one instance in a single remote command:

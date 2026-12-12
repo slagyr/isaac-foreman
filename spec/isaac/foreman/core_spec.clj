@@ -39,6 +39,28 @@
                              :id "beacon-7" :now @now}))]
       (should (str/includes? out "beacon-7: dark"))))
 
+  (it "forces a state without actions, preserving pending actions and recording before reporting"
+    (let [opts {:fs @mem :root @root :machine "lighthouse-watch" :id "beacon-7" :now @now}
+          _ (with-out-str (sut/start! opts))
+          pending [{:name :light-lamp :type :turn :request-id "running-1"}]
+          _ (store/set-pending! (assoc opts :pending pending))
+          output (with-out-str
+                   (sut/force! (assoc opts :state :lit :reason "corrected")))]
+      (should= "beacon-7: dark -> lit (forced) - corrected\n" output)
+      (should= pending (:pending-actions (store/get-instance opts)))
+      (should= {:type :transition :event :forced :forced true :from :dark :to :lit
+                :at "2026-03-01T18:00:00Z" :reason "corrected"}
+               (last (store/history opts)))
+      (should-contain "forced: dark -> lit - corrected" (with-out-str (sut/status opts)))))
+
+  (it "refuses a state outside the machine without changing the instance"
+    (let [opts {:fs @mem :root @root :machine "lighthouse-watch" :id "beacon-7" :now @now}]
+      (with-out-str (sut/start! opts))
+      (should-throw clojure.lang.ExceptionInfo #"unknown state: sunk.*dark.*lit"
+                    (sut/force! (assoc opts :state :sunk)))
+      (should= :dark (:state (store/get-instance opts)))
+      (should= [] (store/history opts))))
+
   (it "signal prints instance: from -> to (event) and executes :log"
     (sut/start! {:fs @mem :root @root :machine "lighthouse-watch"
                  :id "beacon-7" :now @now})

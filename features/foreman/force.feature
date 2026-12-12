@@ -25,7 +25,6 @@ Feature: Foreman — force (isaac-5zm9)
                      {:start :lit  :event :storm :end :wrecked}]}
       """
 
-  @wip
   Scenario: force sets a state no transition leads to, and status says it was forced
     Given the current time is "2026-03-01T18:00:00"
     When isaac is run with "foreman start lighthouse-watch beacon-7"
@@ -38,7 +37,6 @@ Feature: Foreman — force (isaac-5zm9)
       | beacon-7\s+wrecked\s+since 2026-03-01T18:00 |
       | forced: dark -> wrecked                      |
 
-  @wip
   Scenario: force runs no actions
     When isaac is run with "foreman start lighthouse-watch beacon-7"
     And isaac is run with "foreman force lighthouse-watch beacon-7 lit"
@@ -47,7 +45,6 @@ Feature: Foreman — force (isaac-5zm9)
     And the stdout does not contain "lamp lit"
     And the stdout does not contain "wick trimmed"
 
-  @wip
   Scenario: a forced instance takes its new state's transitions
     When isaac is run with "foreman start lighthouse-watch beacon-7"
     And isaac is run with "foreman force lighthouse-watch beacon-7 lit"
@@ -55,7 +52,6 @@ Feature: Foreman — force (isaac-5zm9)
     Then the stdout contains "beacon-7: lit -> dark (dawn)"
     And the exit code is 0
 
-  @wip
   Scenario: --reason is kept in the history
     When isaac is run with "foreman start lighthouse-watch beacon-7"
     And isaac is run with "foreman force lighthouse-watch beacon-7 wrecked --reason 'the rocks took her in the night'"
@@ -65,7 +61,6 @@ Feature: Foreman — force (isaac-5zm9)
       | pattern                                                    |
       | forced: dark -> wrecked.*the rocks took her in the night |
 
-  @wip
   Scenario: a watcher sees a forced change
     When isaac is run with "foreman start lighthouse-watch beacon-7"
     And isaac is run in the background with "foreman watch lighthouse-watch beacon-7"
@@ -73,7 +68,6 @@ Feature: Foreman — force (isaac-5zm9)
     When isaac is run with "foreman force lighthouse-watch beacon-7 wrecked"
     Then the stdout eventually contains "beacon-7: dark -> wrecked (forced)"
 
-  @wip
   Scenario: a state the machine does not have is refused, and the instance stays put
     When isaac is run with "foreman start lighthouse-watch beacon-7"
     And isaac is run with "foreman force lighthouse-watch beacon-7 sunk"
@@ -87,7 +81,6 @@ Feature: Foreman — force (isaac-5zm9)
       | pattern          |
       | beacon-7\s+dark |
 
-  @wip
   Scenario: an unknown machine or instance is refused
     When isaac is run with "foreman force no-such-machine beacon-7 lit"
     Then the stderr contains "unknown machine: no-such-machine"
@@ -96,7 +89,6 @@ Feature: Foreman — force (isaac-5zm9)
     Then the stderr contains "unknown instance: ghost-9"
     And the exit code is 1
 
-  @wip
   Scenario: foreman help lists force
     When isaac is run with "foreman --help"
     Then the stdout contains "force"

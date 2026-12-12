@@ -253,6 +253,26 @@
                         {:foreman/refused true :event (:event refused) :state (:state refused)}))
         receipt))))
 
+(defn force!
+  "Correct an instance's recorded state without signaling or running actions."
+  [{:keys [machine id state now reason] :as opts}]
+  (let [table (machine-table (load-cfg opts) machine)]
+    (when-not table
+      (throw (ex-info (str "unknown machine: " (name machine)) {:machine machine})))
+    (let [inst (store/get-instance opts)]
+      (when-not inst
+        (throw (ex-info (str "unknown instance: " (name id)) {:id id})))
+      (let [states (->> (concat [(:initial table)]
+                                (mapcat (juxt :start :end) (:transitions table)))
+                        (remove #{:* nil}) distinct vec)]
+        (when-not (some #{state} states)
+          (throw (ex-info (str "unknown state: " (name state) " (states: "
+                               (str/join ", " (map name states)) ")") {:state state}))))
+      (let [updated (store/force-state! (assoc opts :now (now-iso now)))]
+        (println (str (format-transition id (:state inst) (:state updated) :forced)
+                      (when reason (str " - " reason))))
+        updated))))
+
 (defn resume!
   "Sweep all persisted instances on server start, applying each unconsumed event."
   [{:keys [root fs] :as opts}]
@@ -268,8 +288,9 @@
                                   (when (:crew rec) (str " (crew " (:crew rec) ", session " (:session rec) ")"))))]
 
   (case (:type rec)
-    :transition (str (subs (str (:event rec)) 1) ": "
-                     (name (:from rec)) " -> " (name (:to rec)) suffix)
+    :transition (str (if (:forced rec) "forced" (subs (str (:event rec)) 1)) ": "
+                     (name (:from rec)) " -> " (name (:to rec))
+                     (when-let [reason (:reason rec)] (str " - " reason)) suffix)
     :action-skipped (str (name (:action rec)) " skipped: " (:reason rec))
     :turn-started (str (when-let [action (:action rec)] (str (name action) " "))
                        "turn started " (:request-id rec))
