@@ -31,6 +31,17 @@ Feature: Foreman — start or signal, then keep watching
     And the stdout contains "beacon-7: dark -> lit (dusk)"
     And the exit code is 0
 
+  @wip
+  Scenario: options given after a --data map still count
+    A shell splits an unquoted map into several words. Foreman puts the map
+    back together, and must stop at the next option instead of taking the
+    rest of the line as data.
+    When isaac is run with "foreman start lighthouse-watch beacon-7 --event dusk --data {:keeper 7} --until lit --json"
+    Then the exit code is 0
+    And the stdout matches:
+      | pattern                                                                    |
+      | (?m)^(?=.*"type":"transition")(?=.*"from":"dark")(?=.*"to":"lit")\{.*\}$ |
+
   Scenario: signal with --watch fires and keeps following
     When isaac is run with "foreman start lighthouse-watch beacon-7"
     And isaac is run in the background with "foreman signal lighthouse-watch beacon-7 dusk --watch"
