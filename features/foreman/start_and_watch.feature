@@ -31,7 +31,6 @@ Feature: Foreman — start or signal, then keep watching
     And the stdout contains "beacon-7: dark -> lit (dusk)"
     And the exit code is 0
 
-  @wip
   Scenario: options given after a --data map still count
     A shell splits an unquoted map into several words. Foreman puts the map
     back together, and must stop at the next option instead of taking the

@@ -73,6 +73,71 @@
                              ["signal" "lighthouse-watch" "beacon-7" "dusk" "--data" "{:tide" "high" "}"]})))
       (should= {:tide "high"} (:data @received))))
 
+  (it "a one-word --data map leaves following options available"
+    (let [out (with-out-str
+                (should= 0 (sut/run {:fs @mem :root @root :now @now :_raw-args
+                                     ["start" "lighthouse-watch" "beacon-7" "--event" "dusk"
+                                      "--data" "{:keeper 7}" "--until" "lit" "--json"]})))]
+      (should= ["state" "transition"]
+               (mapv #(get (cheshire.core/parse-string %) "type") (str/split-lines out)))))
+
+  (it "a shell-split --data map leaves following options available"
+    (let [out (with-out-str
+                (should= 0 (sut/run {:fs @mem :root @root :now @now :_raw-args
+                                     ["start" "lighthouse-watch" "beacon-7" "--event" "dusk"
+                                      "--data" "{:keeper" "7}" "--until" "lit" "--json"]})))]
+      (should= ["state" "transition"]
+               (mapv #(get (cheshire.core/parse-string %) "type") (str/split-lines out)))))
+
+  (it "a shell-split --data map can end the command"
+    (let [received (atom nil)]
+      (with-redefs [core/signal! (fn [opts] (reset! received opts))]
+        (should= 0 (sut/run {:fs @mem :root @root :_raw-args
+                             ["signal" "lighthouse-watch" "beacon-7" "dusk" "--data" "{:keeper" "7}"]})))
+      (should= {:keeper 7} (:data @received))))
+
+  (it "a one-word --set map leaves following options available"
+    (let [received (atom nil)]
+      (with-redefs [core/data! (fn [opts] (reset! received opts) {})]
+        (with-out-str
+          (should= 0 (sut/run {:fs @mem :root @root :_raw-args
+                               ["data" "lighthouse-watch" "beacon-7" "--set" "{:keeper 7}" "--help"]}))))
+      ;; --help takes precedence, so data! must not be called.
+      (should-be-nil @received)))
+
+  (it "a shell-split --set map leaves following options available"
+    (let [out (with-out-str
+                (should= 0 (sut/run {:fs @mem :root @root :_raw-args
+                                     ["data" "lighthouse-watch" "beacon-7" "--set" "{:keeper" "7}" "--help"]})))]
+      (should-contain "Usage: isaac foreman" out)))
+
+  (it "a shell-split --set map can end the command"
+    (let [received (atom nil)]
+      (with-redefs [core/data! (fn [opts] (reset! received opts) {})]
+        (with-out-str
+          (should= 0 (sut/run {:fs @mem :root @root :_raw-args
+                               ["data" "lighthouse-watch" "beacon-7" "--set" "{:keeper" "7}"]}))))
+      (should= {:keeper 7} (:set @received))))
+
+  (it "keeps nested braces and option-looking text inside a shell-split map"
+    (let [received (atom nil)]
+      (with-redefs [core/signal! (fn [opts] (reset! received opts))]
+        (should= 0 (sut/run {:fs @mem :root @root :_raw-args
+                             ["signal" "lighthouse-watch" "beacon-7" "dusk" "--data"
+                              "{:note" "\"look --here {now}\"" ":nested" "{:keeper" "7}}" "--id" "dusk-1"]})))
+      (should= {:note "look --here {now}" :nested {:keeper 7}} (:data @received))
+      (should= "dusk-1" (:event-id @received))))
+
+  (it "refuses text after the first EDN map"
+    (let [received (atom nil)
+          err      (java.io.StringWriter.)]
+      (with-redefs [core/signal! (fn [opts] (reset! received opts))]
+        (binding [*err* err]
+          (should= 1 (sut/run {:fs @mem :root @root :_raw-args
+                               ["signal" "lighthouse-watch" "beacon-7" "dusk" "--data" "{:keeper 7} extra"]}))))
+      (should-contain "--data must be one EDN map" (str err))
+      (should-be-nil @received)))
+
   (it "retry dispatches pending actions through the CLI"
     (let [received (atom nil)]
       (with-redefs [core/retry! (fn [opts] (reset! received opts))]

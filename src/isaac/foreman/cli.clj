@@ -86,10 +86,41 @@
 
 (defn- parse-map [label text]
   (when text
-    (let [value (walk/postwalk #(if (symbol? %) (str %) %) (edn/read-string text))]
-      (when-not (map? value)
-        (throw (ex-info (str label " must be an EDN map") {})))
-      value)))
+    (with-open [reader (java.io.PushbackReader. (java.io.StringReader. text))]
+      (let [value (edn/read {:eof ::end} reader)
+            extra (edn/read {:eof ::end} reader)]
+        (when (or (not (map? value)) (not= ::end extra))
+          (throw (ex-info (str label " must be one EDN map") {})))
+        (walk/postwalk #(if (symbol? %) (str %) %) value)))))
+
+(defn- map-closed? [text]
+  (let [{:keys [depth]} (reduce (fn [{:keys [depth quoted? escaped?] :as state} ch]
+                                  (cond
+                                    escaped?             (assoc state :escaped? false)
+                                    (and quoted? (= ch \\)) (assoc state :escaped? true)
+                                    (= ch \")          (assoc state :quoted? (not quoted?))
+                                    quoted?              state
+                                    (= ch \{)           (update state :depth inc)
+                                    (= ch \})           (update state :depth dec)
+                                    :else                state))
+                                {:depth 0 :quoted? false :escaped? false} text)]
+    (zero? depth)))
+
+(defn- join-map-words [args]
+  (loop [remaining args, result []]
+    (if-let [word (first remaining)]
+      (if (and (#{"--data" "--set"} word)
+               (some-> (second remaining) (str/starts-with? "{")))
+        (let [[words tail] (loop [words [(second remaining)]
+                                  tail (nnext remaining)]
+                             (if (or (map-closed? (str/join " " words))
+                                     (empty? tail)
+                                     (str/starts-with? (first tail) "--"))
+                               [words tail]
+                               (recur (conj words (first tail)) (rest tail))))]
+          (recur tail (conj result word (str/join " " words))))
+        (recur (rest remaining) (conj result word)))
+      result)))
 
 (defn- ensure-runtime! [opts]
   (host/ensure-runtime!
@@ -248,13 +279,8 @@
   (let [raw      (or (:_raw-args opts) [])
         sub      (first raw)
         rest-args (rest raw)
-        data-at  (max (.indexOf (vec rest-args) "--data")
-                      (.indexOf (vec rest-args) "--set"))
-        data-args (when (<= 0 data-at) (drop (inc data-at) rest-args))
-        ;; Shells split an unquoted EDN map on whitespace. Keep its tokens together.
-        rest-args (if (and (seq data-args) (str/starts-with? (first data-args) "{"))
-                    (concat (take (inc data-at) rest-args) [(str/join " " data-args)])
-                    rest-args)
+        ;; Shells split unquoted EDN maps; rejoin only through the closing brace.
+        rest-args (join-map-words rest-args)
         {:keys [options arguments errors]} (tools-cli/parse-opts rest-args option-spec)]
     (cond
       (seq errors)
