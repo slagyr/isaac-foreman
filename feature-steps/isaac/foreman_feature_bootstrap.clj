@@ -3,11 +3,14 @@
    features can share the foundation/session/server step surface without
    ambiguous matches (isaac-iz35 / isaac-hooks pattern)."
   (:require
-    [isaac.foundation.cli-steps :as cli-steps]
     [clojure.string :as str]
-    [isaac.foundation.logger :as log]
     [gherclj.core :as g]
-    [isaac.agent.turn.worker :as worker]))
+    [isaac.agent.llm.api.grover :as grover]
+    [isaac.agent.session.store.spi :as sessions]
+    [isaac.agent.spec-helper :as helper]
+    [isaac.agent.turn.worker :as worker]
+    [isaac.foundation.cli-steps :as cli-steps]
+    [isaac.foundation.logger :as log]))
 
 (log/set-output! :memory)
 
@@ -21,14 +24,26 @@
                   args)))))
     true))
 
+(defn- reply-waiting? []
+  (some grover/waiting? (some-> (sessions/registered-store) sessions/in-flight-sessions)))
+
+(defn- await-cli-turns! []
+  (let [idle (future (worker/await-idle!))]
+    (try
+      (helper/await-condition #(or (realized? idle) (reply-waiting?)) 30000)
+      (when (realized? idle) @idle)
+      (finally
+        (future-cancel idle)))))
+
 ;; The feature harness runs CLI commands inside the test process, which also
 ;; owns the queue worker for ordinary scenarios. A fresh-shell scenario must
 ;; temporarily model a process without a worker; its queued turn is driven
 ;; explicitly by the later `turn queue ticks` step. Postflight only waits for
 ;; turns started by the in-process server, never triggers a new queue pass.
+;; An intentionally held reply needs the next step (e.g. suspend) to run first.
 (cli-steps/register-isaac-run-postflight!
   (fn []
-    (worker/await-idle!)
+    (await-cli-turns!)
     (when-let [output (g/get :output)]
       (when-let [[_ id] (re-find #"submitted\s+([a-z0-9-]+)" output)]
         (g/assoc! :turn-id id)))))
