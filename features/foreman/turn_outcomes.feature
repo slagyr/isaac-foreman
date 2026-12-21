@@ -149,3 +149,28 @@ Feature: Foreman — turn outcomes (isaac-8j0t)
       | pattern                                    |
       | beacon-7\s+lit                             |
       | lit: tending -> lit\s+\[[^\]]+\] via reply |
+
+  @wip
+  Scenario: a turn suspended by a server shutdown is not a turn-ended (isaac-q50t)
+    A shutdown suspends the in-flight turn and boot resume re-runs it with
+    the same observers. The suspend is not the turn's verdict: the machine
+    hears nothing, and stays where it is until the resumed turn ends.
+    Given the isaac file "config/machines/lighthouse-watch.edn" exists with:
+      """
+      {:initial :dark
+       :actions {:tend-lamp {:type        :turn
+                             :frequencies {:session "lamp-room"}
+                             :prompt      "Tend {{instance}}."}}
+       :transitions [{:start :dark    :event :dusk               :end :tending :actions [:tend-lamp]}
+                     {:start :tending :event :foreman/turn-ended :end :stalled}]}
+      """
+    And the following model responses are queued:
+      | type | content | model | wait |
+      | text | ok      | echo  | true |
+    When isaac is run with "foreman start lighthouse-watch beacon-7"
+    And isaac is run with "foreman signal lighthouse-watch beacon-7 dusk"
+    And in-flight turns are suspended
+    And isaac is run with "foreman status lighthouse-watch beacon-7"
+    Then the stdout matches:
+      | pattern              |
+      | beacon-7\s+tending   |
