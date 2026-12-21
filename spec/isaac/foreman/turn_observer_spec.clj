@@ -24,6 +24,28 @@
         (drive/on-turn-ended observer ctx :ok))
       (should= [:foreman/turn-started] @seen)))
 
+  (it "waits for an unsignaled turn to finish after it resumes"
+    (let [calls    (atom [])
+          observer (sut/factory ["lighthouse-watch" "beacon-7" :summary])
+          ctx      {:session-key "lamp-room" :request-id "suspended-turn"}]
+      (with-redefs [sut/emit! (fn [_ _ event _] (swap! calls conj event))
+                    sut/store-output! (fn [_ _ _ content] (swap! calls conj content))]
+        (drive/on-turn-ended observer (assoc ctx :content "Unfinished") :suspended)
+        (should= [] @calls)
+        (drive/on-turn-ended observer (assoc ctx :content "Lamp tended.") :ok))
+      (should= ["Lamp tended." :foreman/turn-ended] @calls)))
+
+  (it "remembers a turn's signal across suspension so its resumed reply cannot signal again"
+    (let [events (atom [])
+          params ["lighthouse-watch" "beacon-7" {:mode :event :valid-events [:lit]}]
+          ctx    {:session-key "lamp-room" :request-id "suspended-after-signal"}]
+      (with-redefs [sut/emit! (fn [_ _ event _] (swap! events conj event))
+                    log/log* (fn [& _])]
+        (sut/record-signal! "lighthouse-watch" "beacon-7" (:request-id ctx))
+        (drive/on-turn-ended (sut/factory params) ctx :suspended)
+        (drive/on-turn-ended (sut/factory params) (assoc ctx :content "event: lit") :ok))
+      (should= [] @events)))
+
   (it "signals the last-line event and its reason rather than turn-ended"
     (let [calls (atom [])
           observer (sut/factory ["lighthouse-watch" "beacon-7" {:mode :event :valid-events [:lit :spilled] :action :tend-lamp}])

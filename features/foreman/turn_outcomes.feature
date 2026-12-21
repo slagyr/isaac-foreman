@@ -150,7 +150,6 @@ Feature: Foreman — turn outcomes (isaac-8j0t)
       | beacon-7\s+lit                             |
       | lit: tending -> lit\s+\[[^\]]+\] via reply |
 
-  @wip
   Scenario: a turn suspended by a server shutdown is not a turn-ended (isaac-q50t)
     A shutdown suspends the in-flight turn and boot resume re-runs it with
     the same observers. The suspend is not the turn's verdict: the machine
