@@ -174,7 +174,6 @@ Feature: Foreman — turn outcomes (isaac-8j0t)
       | pattern              |
       | beacon-7\s+tending   |
 
-  @wip
   Scenario: a resumed worker's reply moves its waiting instance once (isaac-tbtt)
     Given the isaac file "config/machines/lighthouse-watch.edn" exists with:
       """
