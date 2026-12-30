@@ -173,3 +173,46 @@ Feature: Foreman — turn outcomes (isaac-8j0t)
     Then the stdout matches:
       | pattern              |
       | beacon-7\s+tending   |
+
+  @wip
+  Scenario: a resumed worker's reply moves its waiting instance once (isaac-tbtt)
+    Given the isaac file "config/machines/lighthouse-watch.edn" exists with:
+      """
+      {:initial :dark
+       :actions {:tend-lamp {:type        :turn
+                             :frequencies {:session "lamp-room"}
+                             :output      :event
+                             :prompt      "Tend {{instance}}."}}
+       :transitions [{:start :dark    :event :dusk               :end :tending :actions [:tend-lamp]}
+                     {:start :tending :event :foreman/turn-ended :end :stalled}
+                     {:start :tending :event :lit                :end :lit}
+                     {:start :lit     :event :lit                :end :duplicate}
+                     {:start :lit     :event :foreman/turn-ended :end :stalled}]}
+      """
+    And the following model responses are queued:
+      | type | content                 | model | wait |
+      | text | Checking the wick.      | echo  | true |
+      | text | Wick dried.\nevent: lit | echo  |      |
+    When isaac is run with "foreman start lighthouse-watch beacon-7"
+    And isaac is run with "foreman signal lighthouse-watch beacon-7 dusk"
+    Then within 5 seconds session "lamp-room" is waiting on the model
+    When in-flight turns are suspended
+    And isaac is run with "foreman status lighthouse-watch beacon-7"
+    Then the stdout matches:
+      | pattern                                     |
+      | beacon-7\s+tending                          |
+      | pending: tend-lamp \(turn\) submitted \S+ |
+    When interrupted turns are resumed at "2026-12-29T18:00:00Z"
+    And the turn queue ticks at "2026-12-29T18:00:01Z"
+    And interrupted turns are resumed at "2026-12-29T18:01:00Z"
+    And the turn queue ticks at "2026-12-29T18:01:01Z"
+    And isaac is run with "foreman status lighthouse-watch beacon-7"
+    Then the stdout matches:
+      | pattern                                            |
+      | beacon-7\s+lit                                     |
+      | (?s)turn started (\S+).*tend-lamp turn started \1 |
+      | lit: tending -> lit\s+\[[^\]]+\] via reply |
+    And the isaac file "foreman/lighthouse-watch/beacon-7.edn" EDN contains:
+      | path            | value |
+      | state           | :lit  |
+      | pending-actions | []    |
